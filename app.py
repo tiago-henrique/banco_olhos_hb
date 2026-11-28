@@ -28,7 +28,7 @@ px.defaults.color_discrete_sequence = PALETA
 st.markdown(
     f"""
     <style>
-    .block-container {{ padding-top: 3.5rem; padding-bottom: 1rem; max-width: 1500px; }}
+    .block-container {{ padding-top: 6rem; padding-bottom: 1rem; max-width: 1500px; }}
     [data-testid="stSidebar"] {{ background: #fff; border-right: 1px solid #DCE6EE; }}
     .banner {{
         background: linear-gradient(100deg, {AZUL_ESCURO} 0%, {AZUL} 70%, {TEAL} 100%);
@@ -84,7 +84,7 @@ def carregar():
         elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
     df = pd.DataFrame(registros).replace("", pd.NA)
-    df = df.groupby("record_id", sort=False).first().reset_index()  # 1 linha por registro
+    df = df.groupby("record_id", sort=False).first().reset_index()
     return df, labels, escolhas, datetime.now(TZ)
 
 def assinatura():
@@ -176,7 +176,7 @@ total_escleras = esc_d + esc_e
 with st.sidebar:
     st.markdown("### Configurações")
     janela = st.slider("Alertar vencimento com até (dias)", 1, 30, 7)
-    if st.button("🔄 Atualizar agora"):
+    if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
     st.caption(f"Última leitura: {atualizado:%d/%m/%Y %H:%M}")
@@ -243,3 +243,5 @@ with st.container(border=True):
             st.dataframe(
                 v[["Situação", "Tecido", "Código", "Registro", "Status", "Validade", "Dias restantes"]],
                 hide_index=True, height=200,
+                column_config={"Validade": st.column_config.DateColumn("Validade", format="DD/MM/YYYY")},
+            )
