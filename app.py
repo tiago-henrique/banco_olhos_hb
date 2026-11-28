@@ -35,7 +35,7 @@ st.markdown(
         color: #fff; padding: .9rem 1.5rem; border-radius: 14px; margin-bottom: .8rem;
         box-shadow: 0 4px 14px rgba(11,60,93,.18);
     }}
-    .banner h1 {{ color: #fff; font-size: 1.7rem; margin: 0; padding: 0; }}
+    .banner h1 {{ color: #fff; font-size: 1.7rem; margin-top: 20px; margin: 0; padding: 0; }}
     .banner p {{ color: #D6E8F2; margin: .25rem 0 0 0; font-size: .9rem; }}
     [data-testid="stMetric"] {{
         background: #fff; border: 1px solid #DCE6EE; border-left: 5px solid {TEAL};
