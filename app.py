@@ -1,3 +1,5 @@
+import hashlib
+import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -8,6 +10,7 @@ import streamlit as st
 
 st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
 
+# ---------------------------------------------------------------- tema hospitalar
 AZUL_ESCURO, AZUL, TEAL = "#0B3C5D", "#0B6E99", "#1FA39A"
 PALETA = [AZUL, TEAL, "#5FA8D3", "#1B4965", "#62B6CB", "#BEE9E8"]
 px.defaults.template = "plotly_white"
@@ -35,15 +38,18 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-CAMPO_CORNEA = "pc_codigo"
+# ---------------------------------------------------------------- campos
+CAMPO_CORNEA = "pc_codigo"              # 1 registro com código = 1 córnea cadastrada
 CAMPO_STATUS = "pc_status_cornea"
 CAMPO_CLASSIF = "pc_classificacao"
-CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]
+CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]  # campos Sim/Não
 ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
-VALIDADE_CORNEA = "pc_data_validade_cornea"
-VALIDADE_ESCLERA = "ie_validade_tecido"
+VALIDADE_CORNEA = "pc_data_validade_cornea"   # validade da córnea (tecido)
+VALIDADE_ESCLERA = "ie_validade_tecido"       # validade da esclera (tecido)
 
+
+# ---------------------------------------------------------------- REDCap
 def api(**dados):
     r = requests.post(
         st.secrets["REDCAP_URL"],
@@ -53,6 +59,7 @@ def api(**dados):
     r.raise_for_status()
     return r.json()
 
+
 def parse_choices(txt):
     out = {}
     for item in str(txt or "").split("|"):
@@ -61,7 +68,8 @@ def parse_choices(txt):
             out[k.strip()] = v.strip()
     return out
 
-@st.cache_data(ttl=300, show_spinner="Carregando dados do REDCap...")
+
+@st.cache_data(ttl=600, show_spinner="Carregando dados do REDCap...")
 def carregar():
     meta = api(content="metadata")
     registros = api(content="record", type="flat", rawOrLabel="raw")
@@ -73,21 +81,42 @@ def carregar():
             escolhas[f] = {"1": "Sim", "0": "Não"}
         elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
-    
     df = pd.DataFrame(registros).replace("", pd.NA)
+    # junta linhas de instrumentos repetitivos: 1 linha por registro
     df = df.groupby("record_id", sort=False).first().reset_index()
     return df, labels, escolhas
 
+
+
+# ---------------------------------------------------------------- atualização automática
+def assinatura():
+    """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
+    dados = api(content="record", type="flat", rawOrLabel="raw")
+    return hashlib.md5(json.dumps(dados, sort_keys=True).encode()).hexdigest()
+
+
+@st.fragment(run_every="60s")
+def monitorar_redcap():
+    nova = assinatura()
+    if st.session_state.setdefault("assinatura", nova) != nova:
+        st.session_state["assinatura"] = nova
+        st.cache_data.clear()
+        st.rerun(scope="app")
+
+
 df, labels, escolhas = carregar()
+
 
 def decodificar(campo):
     if campo not in df:
         return pd.Series(dtype=object)
     return df[campo].map(escolhas.get(campo, {})).fillna(df[campo]).dropna()
 
+
 def contagem(campo):
     s = decodificar(campo).value_counts().rename_axis("Categoria").reset_index(name="Quantidade")
     return s
+
 
 def barras(campo, titulo):
     d = contagem(campo)
@@ -101,8 +130,11 @@ def barras(campo, titulo):
                       title_font_color=AZUL_ESCURO)
     st.plotly_chart(fig, use_container_width=True)
 
+
 def n_sim(campo):
     return int((df[campo] == "1").sum()) if campo in df else 0
+
+
 
 def tabela_validade():
     hoje = pd.Timestamp(datetime.now(ZoneInfo("America/Sao_Paulo")).date())
@@ -127,6 +159,8 @@ def tabela_validade():
     t["Dias restantes"] = (t["Validade"] - hoje).dt.days
     return t.sort_values("Dias restantes"), hoje
 
+
+# ---------------------------------------------------------------- dados derivados
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
 esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
 esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
@@ -134,13 +168,15 @@ rotulos_esc = pd.concat([decodificar(ESCLERA_DIREITA), decodificar(ESCLERA_ESQUE
 esc_inteira = int(rotulos_esc.astype(str).str.contains("inteira", case=False).sum())
 total_escleras = esc_d + esc_e
 
+# ---------------------------------------------------------------- layout
 st.markdown(
-    '<div class="banner"><h1>Banco de Olhos – Hospital de Base</h1>'
+    '<div class="banner"><h1>👁️ Banco de Olhos – Hospital de Base</h1>'
     "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
     unsafe_allow_html=True,
 )
 col_t, col_b = st.columns([6, 1])
-col_t.caption("Atualização automática a cada 5 minutos.")
+col_t.caption("Atualização automática: o painel verifica o REDCap a cada 60 segundos.")
+monitorar_redcap()
 if col_b.button("🔄 Atualizar"):
     st.cache_data.clear()
     st.rerun()
@@ -149,7 +185,7 @@ k1, k2 = st.columns(2)
 k1.metric("Total de córneas", total_corneas)
 k2.metric("Total de escleras", total_escleras)
 
-st.subheader(" Validade dos tecidos ")
+st.subheader("⏳ Validade dos tecidos")
 val, hoje = tabela_validade()
 if val.empty:
     st.info("Nenhum tecido com data de validade preenchida.")
@@ -206,3 +242,6 @@ with g1:
     barras(ESCLERA_DIREITA, "Esclera direita")
 with g2:
     barras(ESCLERA_ESQUERDA, "Esclera esquerda")
+
+with st.expander("Dados brutos"):
+    st.dataframe(df, use_container_width=True)
