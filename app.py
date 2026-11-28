@@ -28,7 +28,7 @@ px.defaults.color_discrete_sequence = PALETA
 st.markdown(
     f"""
     <style>
-    .block-container {{ padding-top: 1rem; padding-bottom: 1rem; max-width: 1500px; }}
+    .block-container {{ padding-top: 3.5rem; padding-bottom: 1rem; max-width: 1500px; }}
     [data-testid="stSidebar"] {{ background: #fff; border-right: 1px solid #DCE6EE; }}
     .banner {{
         background: linear-gradient(100deg, {AZUL_ESCURO} 0%, {AZUL} 70%, {TEAL} 100%);
@@ -243,5 +243,3 @@ with st.container(border=True):
             st.dataframe(
                 v[["Situação", "Tecido", "Código", "Registro", "Status", "Validade", "Dias restantes"]],
                 hide_index=True, height=200,
-                column_config={"Validade": st.column_config.DateColumn("Validade", format="DD/MM/YYYY")},
-            )
