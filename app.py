@@ -49,6 +49,8 @@ st.markdown(
     }}
     button[data-baseweb="tab"] {{ font-weight: 600; }}
     h3 {{ color: {AZUL_ESCURO}; }}
+    .footer {{widht: 100%; margin-bottom: 0px;}}
+    .author {{ color: #336900; text-align: center;}}
     </style>
     """,
     unsafe_allow_html=True,
@@ -245,3 +247,13 @@ with st.container(border=True):
                 hide_index=True, height=200,
                 column_config={"Validade": st.column_config.DateColumn("Validade", format="DD/MM/YYYY")},
             )
+
+st.markdown(
+    '<Div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>'
+)
+
+st.markdown(
+    '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
+    "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
+    unsafe_allow_html=True,
+)
