@@ -50,7 +50,7 @@ st.markdown(
     button[data-baseweb="tab"] {{ font-weight: 600; }}
     h3 {{ color: {AZUL_ESCURO}; }}
     .footer {{widht: 100%; margin-bottom: 0px;}}
-    .author {{ color: #336900; text-align: center;}}
+    .author {{ color: #336699; text-align: center;}}
     </style>
     """,
     unsafe_allow_html=True,
