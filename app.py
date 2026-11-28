@@ -249,11 +249,6 @@ with st.container(border=True):
             )
 
 st.markdown(
-    '<Div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>'
-)
-
-st.markdown(
-    '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
-    "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
+    '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>',
     unsafe_allow_html=True,
 )
