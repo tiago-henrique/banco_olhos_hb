@@ -177,7 +177,7 @@ total_escleras = esc_d + esc_e
 
 with st.sidebar:
     st.markdown("### Configurações")
-    janela = st.slider("Alertar vencimento com até (dias)", 1, 30, 7)
+    janela = st.slider("Alertar vencimento com até (dias)", 1, 30, 14)
     if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
