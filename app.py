@@ -11,19 +11,17 @@ import streamlit as st
 st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
 TZ = ZoneInfo("America/Sao_Paulo")
 
-# ---------------------------------------------------------------- campos
-CAMPO_CORNEA = "pc_codigo"              # 1 registro com código = 1 córnea cadastrada
+CAMPO_CORNEA = "pc_codigo"
 CAMPO_STATUS = "pc_status_cornea"
 CAMPO_CLASSIF = "pc_classificacao"
-CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]  # campos Sim/Não
+CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]
 ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
-DATA_ZERO_CORNEA = "pc_data_preservacao"    # dia 0 da córnea no banco
-DATA_ZERO_ESCLERA = "ie_data_preservacao"   # dia 0 da esclera no banco
-DIAS_VERDE = 10      # dia 0 ao 10 = verde
-DIAS_AMARELO = 14    # dia 11 ao 14 = amarelo; acima de 14 = vermelho (vencido)
+DATA_ZERO_CORNEA = "pc_data_preservacao"
+DATA_ZERO_ESCLERA = "ie_data_preservacao"
+DIAS_VERDE = 10
+DIAS_AMARELO = 14
 
-# ---------------------------------------------------------------- tema hospitalar
 AZUL_ESCURO, AZUL, TEAL, CINZA = "#0B3C5D", "#0B6E99", "#1FA39A", "#C9D6E2"
 PALETA = [AZUL, TEAL, "#5FA8D3", "#1B4965", "#62B6CB", "#9AD1D4"]
 px.defaults.template = "plotly_white"
@@ -61,7 +59,6 @@ st.markdown(
 )
 
 
-# ---------------------------------------------------------------- REDCap
 def api(**dados):
     r = requests.post(
         st.secrets["REDCAP_URL"],
@@ -94,11 +91,10 @@ def carregar():
         elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
     df = pd.DataFrame(registros).replace("", pd.NA)
-    df = df.groupby("record_id", sort=False).first().reset_index()  # 1 linha por registro
+    df = df.groupby("record_id", sort=False).first().reset_index()
     return df, labels, escolhas, datetime.now(TZ)
 
 
-# ---------------------------------------------------------------- atualização automática
 def assinatura():
     """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
     dados = api(content="record", type="flat", rawOrLabel="raw")
@@ -117,7 +113,6 @@ def monitorar_redcap():
 df, labels, escolhas, atualizado = carregar()
 
 
-# ---------------------------------------------------------------- funções
 def decodificar(campo):
     if campo not in df:
         return pd.Series(dtype=object)
@@ -193,7 +188,6 @@ def tabela_validade():
     return t.sort_values("Dias", ascending=False)
 
 
-# ---------------------------------------------------------------- números
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
 esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
 esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
@@ -201,7 +195,6 @@ rotulos_esc = pd.concat([decodificar(ESCLERA_DIREITA), decodificar(ESCLERA_ESQUE
 esc_inteira = int(rotulos_esc.astype(str).str.contains("inteira", case=False).sum())
 total_escleras = esc_d + esc_e
 
-# ---------------------------------------------------------------- barra lateral
 with st.sidebar:
     st.markdown("### Configurações")
     if st.button("Atualizar agora"):
@@ -215,7 +208,6 @@ val = tabela_validade()
 vencidos = int((val["Dias"] > DIAS_AMARELO).sum()) if not val.empty else 0
 em_atencao = int(val["Dias"].between(DIAS_VERDE + 1, DIAS_AMARELO).sum()) if not val.empty else 0
 
-# ---------------------------------------------------------------- cabeçalho e indicadores
 st.markdown(
     '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
     "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
@@ -230,7 +222,6 @@ k[3].metric("Botões priorizados", n_resp("pc_priorizado", "1"))
 k[4].metric(f"Em atenção (dia {DIAS_VERDE + 1} a {DIAS_AMARELO})", em_atencao)
 k[5].metric(f"Vencidos (acima de {DIAS_AMARELO} dias)", vencidos)
 
-# ---------------------------------------------------------------- gráficos (uma linha)
 g1, g2, g3, g4 = st.columns(4)
 with g1:
     donut(CAMPO_STATUS, "Córneas por status")
@@ -253,7 +244,6 @@ with g4:
         fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
         estilo(fig, "Escleras")
 
-# ---------------------------------------------------------------- validade dos tecidos
 def situacao(d):
     if d > DIAS_AMARELO:
         return "🔴 Vencido"
@@ -274,7 +264,7 @@ def cor_linha(row):
 with st.container(border=True):
     st.markdown("##### Tecidos por dias desde o cadastro (dia 0 = data de preservação)")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
-               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
     if val.empty:
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
