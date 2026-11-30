@@ -11,6 +11,7 @@ import streamlit as st
 st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
 TZ = ZoneInfo("America/Sao_Paulo")
 
+
 CAMPO_CORNEA = "pc_codigo"
 CAMPO_STATUS = "pc_status_cornea"
 CAMPO_CLASSIF = "pc_classificacao"
@@ -95,6 +96,7 @@ def carregar():
     return df, labels, escolhas, datetime.now(TZ)
 
 
+# ---------------------------------------------------------------- atualização automática
 def assinatura():
     """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
     dados = api(content="record", type="flat", rawOrLabel="raw")
@@ -113,6 +115,7 @@ def monitorar_redcap():
 df, labels, escolhas, atualizado = carregar()
 
 
+# ---------------------------------------------------------------- funções
 def decodificar(campo):
     if campo not in df:
         return pd.Series(dtype=object)
@@ -178,16 +181,17 @@ def tabela_validade():
             "Tecido": tecido,
             "Status": status,
             "Classificação": classif,
-            "Dia 0": pd.to_datetime(df[campo], errors="coerce"),
-        }).dropna(subset=["Dia 0"]))
+            "Data da preservação": pd.to_datetime(df[campo], errors="coerce"),
+        }).dropna(subset=["Data da preservação"]))
     if not partes:
         return pd.DataFrame()
     t = pd.concat(partes, ignore_index=True)
-    t["Dias"] = (hoje - t["Dia 0"]).dt.days.clip(lower=0)
-    t["Vence em"] = t["Dia 0"] + pd.Timedelta(days=DIAS_AMARELO)
+    t["Dias"] = (hoje - t["Data da preservação"]).dt.days.clip(lower=0)
+    t["Data de vencimento"] = t["Data da preservação"] + pd.Timedelta(days=DIAS_AMARELO)
     return t.sort_values("Dias", ascending=False)
 
 
+# ---------------------------------------------------------------- números
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
 esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
 esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
@@ -262,20 +266,20 @@ def cor_linha(row):
 
 
 with st.container(border=True):
-    st.markdown("##### Tecidos por dias desde o cadastro (dia 0 = data de preservação)")
+    st.markdown("##### Tecidos por dias desde a preservação")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
-               f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
     if val.empty:
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
         v = val.assign(Situação=val["Dias"].map(situacao))
-        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Preservação", "Dias", "Data de vencimento"]]
+        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Data da preservação", "Dias", "Data de vencimento"]]
         st.dataframe(
             v.style.apply(cor_linha, axis=1),
             hide_index=True, height=200,
             column_config={
-                "Preservação": st.column_config.DateColumn("Dia 0", format="DD/MM/YYYY"),
-                "Vence em": st.column_config.DateColumn("Vence em", format="DD/MM/YYYY"),
+                "Data da preservação": st.column_config.DateColumn("Data da preservação", format="DD/MM/YYYY"),
+                "Data de vencimento": st.column_config.DateColumn("Data de vencimento", format="DD/MM/YYYY"),
             },
         )
 
