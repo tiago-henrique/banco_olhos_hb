@@ -178,8 +178,8 @@ def tabela_validade():
             "Tecido": tecido,
             "Status": status,
             "Classificação": classif,
-            "Cadastro": pd.to_datetime(df[campo], errors="coerce"),
-        }).dropna(subset=["Cadastro"]))
+            "Dia 0": pd.to_datetime(df[campo], errors="coerce"),
+        }).dropna(subset=["Dia 0"]))
     if not partes:
         return pd.DataFrame()
     t = pd.concat(partes, ignore_index=True)
@@ -264,7 +264,7 @@ def cor_linha(row):
 with st.container(border=True):
     st.markdown("##### Tecidos por dias desde o cadastro (dia 0 = data de preservação)")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
-               f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
     if val.empty:
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
@@ -274,7 +274,7 @@ with st.container(border=True):
             v.style.apply(cor_linha, axis=1),
             hide_index=True, height=200,
             column_config={
-                "Dia 0": st.column_config.DateColumn("Dia 0", format="DD/MM/YYYY"),
+                "Preservação": st.column_config.DateColumn("Dia 0", format="DD/MM/YYYY"),
                 "Vence em": st.column_config.DateColumn("Vence em", format="DD/MM/YYYY"),
             },
         )
