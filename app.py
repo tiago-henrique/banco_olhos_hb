@@ -264,12 +264,12 @@ def cor_linha(row):
 with st.container(border=True):
     st.markdown("##### Tecidos por dias desde o cadastro (dia 0 = data de preservação)")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
-               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
     if val.empty:
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
         v = val.assign(Situação=val["Dias"].map(situacao))
-        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Dia 0", "Dias", "Vence em"]]
+        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Preservação", "Dias", "Data de vencimento"]]
         st.dataframe(
             v.style.apply(cor_linha, axis=1),
             hide_index=True, height=200,
