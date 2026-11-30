@@ -262,7 +262,8 @@ def cor_linha(row):
 
 
 with st.container(border=True):
-    st.markdown("##### Tecidos por dias desde a preservação")
+    #st.markdown("##### Tecidos por dias desde a preservação")
+    st.markdown("##### Monitoramento de Validade de Tecidos")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
                f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
     if val.empty:
