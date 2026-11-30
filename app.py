@@ -11,16 +11,19 @@ import streamlit as st
 st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
 TZ = ZoneInfo("America/Sao_Paulo")
 
-CAMPO_CORNEA = "pc_codigo"
+# ---------------------------------------------------------------- campos
+CAMPO_CORNEA = "pc_codigo"              # 1 registro com código = 1 córnea cadastrada
 CAMPO_STATUS = "pc_status_cornea"
 CAMPO_CLASSIF = "pc_classificacao"
-CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]
+CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]  # campos Sim/Não
 ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
-VALIDADE_CORNEA = "pc_data_validade_cornea"
-VALIDADE_ESCLERA = "ie_validade_tecido"
-JANELA_ALERTA = 5
+DATA_ZERO_CORNEA = "pc_data_preservacao"    # dia 0 da córnea no banco
+DATA_ZERO_ESCLERA = "ie_data_preservacao"   # dia 0 da esclera no banco
+DIAS_VERDE = 10      # dia 0 ao 10 = verde
+DIAS_AMARELO = 14    # dia 11 ao 14 = amarelo; acima de 14 = vermelho (vencido)
 
+# ---------------------------------------------------------------- tema hospitalar
 AZUL_ESCURO, AZUL, TEAL, CINZA = "#0B3C5D", "#0B6E99", "#1FA39A", "#C9D6E2"
 PALETA = [AZUL, TEAL, "#5FA8D3", "#1B4965", "#62B6CB", "#9AD1D4"]
 px.defaults.template = "plotly_white"
@@ -58,6 +61,7 @@ st.markdown(
 )
 
 
+# ---------------------------------------------------------------- REDCap
 def api(**dados):
     r = requests.post(
         st.secrets["REDCAP_URL"],
@@ -90,10 +94,11 @@ def carregar():
         elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
     df = pd.DataFrame(registros).replace("", pd.NA)
-    df = df.groupby("record_id", sort=False).first().reset_index() 
+    df = df.groupby("record_id", sort=False).first().reset_index()  # 1 linha por registro
     return df, labels, escolhas, datetime.now(TZ)
 
 
+# ---------------------------------------------------------------- atualização automática
 def assinatura():
     """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
     dados = api(content="record", type="flat", rawOrLabel="raw")
@@ -112,6 +117,7 @@ def monitorar_redcap():
 df, labels, escolhas, atualizado = carregar()
 
 
+# ---------------------------------------------------------------- funções
 def decodificar(campo):
     if campo not in df:
         return pd.Series(dtype=object)
@@ -163,7 +169,7 @@ def barras(campo, titulo):
 def tabela_validade():
     hoje = pd.Timestamp(datetime.now(TZ).date())
     partes = []
-    for tecido, campo in [("Córnea", VALIDADE_CORNEA), ("Esclera", VALIDADE_ESCLERA)]:
+    for tecido, campo in [("Córnea", DATA_ZERO_CORNEA), ("Esclera", DATA_ZERO_ESCLERA)]:
         if campo not in df:
             continue
         status, classif = "—", "—"
@@ -177,15 +183,17 @@ def tabela_validade():
             "Tecido": tecido,
             "Status": status,
             "Classificação": classif,
-            "Validade": pd.to_datetime(df[campo], errors="coerce"),
-        }).dropna(subset=["Validade"]))
+            "Dia 0": pd.to_datetime(df[campo], errors="coerce"),
+        }).dropna(subset=["Dia 0"]))
     if not partes:
         return pd.DataFrame()
     t = pd.concat(partes, ignore_index=True)
-    t["Dias restantes"] = (t["Validade"] - hoje).dt.days
-    return t.sort_values("Dias restantes")
+    t["Dias"] = (hoje - t["Dia 0"]).dt.days.clip(lower=0)
+    t["Vence em"] = t["Dia 0"] + pd.Timedelta(days=DIAS_AMARELO)
+    return t.sort_values("Dias", ascending=False)
 
 
+# ---------------------------------------------------------------- números
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
 esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
 esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
@@ -193,9 +201,9 @@ rotulos_esc = pd.concat([decodificar(ESCLERA_DIREITA), decodificar(ESCLERA_ESQUE
 esc_inteira = int(rotulos_esc.astype(str).str.contains("inteira", case=False).sum())
 total_escleras = esc_d + esc_e
 
+# ---------------------------------------------------------------- barra lateral
 with st.sidebar:
     st.markdown("### Configurações")
-    janela = JANELA_ALERTA
     if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
@@ -204,9 +212,10 @@ with st.sidebar:
 monitorar_redcap()
 
 val = tabela_validade()
-vencidos = int((val["Dias restantes"] < 0).sum()) if not val.empty else 0
-a_vencer = int(val["Dias restantes"].between(0, janela).sum()) if not val.empty else 0
+vencidos = int((val["Dias"] > DIAS_AMARELO).sum()) if not val.empty else 0
+em_atencao = int(val["Dias"].between(DIAS_VERDE + 1, DIAS_AMARELO).sum()) if not val.empty else 0
 
+# ---------------------------------------------------------------- cabeçalho e indicadores
 st.markdown(
     '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
     "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
@@ -218,9 +227,10 @@ k[0].metric("Córneas", total_corneas)
 k[1].metric("Escleras", total_escleras)
 k[2].metric("Botões preservados", n_resp("pc_preservado", "1"))
 k[3].metric("Botões priorizados", n_resp("pc_priorizado", "1"))
-k[4].metric(f"Vencem em até {janela} dias", a_vencer)
-k[5].metric("Tecidos vencidos", vencidos)
+k[4].metric(f"Em atenção (dia {DIAS_VERDE + 1} a {DIAS_AMARELO})", em_atencao)
+k[5].metric(f"Vencidos (acima de {DIAS_AMARELO} dias)", vencidos)
 
+# ---------------------------------------------------------------- gráficos (uma linha)
 g1, g2, g3, g4 = st.columns(4)
 with g1:
     donut(CAMPO_STATUS, "Córneas por status")
@@ -243,41 +253,41 @@ with g4:
         fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
         estilo(fig, "Escleras")
 
+# ---------------------------------------------------------------- validade dos tecidos
 def situacao(d):
-    if d < 0:
+    if d > DIAS_AMARELO:
         return "🔴 Vencido"
-    return "🟢 Faltam 5 dias" if d >= JANELA_ALERTA else f"🟡 Faltam {d} dia(s)"
+    return "🟡 Atenção" if d > DIAS_VERDE else "🟢 No prazo"
 
 
 def cor_linha(row):
-    d = row["Dias restantes"]
-    if d < 0:
+    d = row["Dias"]
+    if d > DIAS_AMARELO:
         c = "background-color:#F8D7DA;color:#842029"
-    elif d >= JANELA_ALERTA:
-        c = "background-color:#D1E7DD;color:#0F5132"
-    else:
+    elif d > DIAS_VERDE:
         c = "background-color:#FFF3CD;color:#664D03"
+    else:
+        c = "background-color:#D1E7DD;color:#0F5132"
     return [c] * len(row)
 
 
 with st.container(border=True):
-    st.markdown(f"##### Tecidos vencidos e próximos do vencimento (até {janela} dias)")
-    st.caption("🟢 faltam 5 dias · 🟡 faltam 4 dias ou menos · 🔴 vencidos "
-               "")
+    st.markdown("##### Tecidos por dias desde o cadastro (dia 0 = data de preservação)")
+    st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
     if val.empty:
-        st.info("Nenhum tecido com data de validade preenchida.")
+        st.info("Nenhum tecido com data de preservação preenchida.")
     else:
-        v = val[val["Dias restantes"] <= janela]
-        if v.empty:
-            st.success("Nenhum tecido vencido ou próximo do vencimento.")
-        else:
-            v = v.assign(Situação=v["Dias restantes"].map(situacao))
-            v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Validade", "Dias restantes"]]
-            st.dataframe(
-                v.style.apply(cor_linha, axis=1),
-                hide_index=True, height=200,
-                column_config={"Validade": st.column_config.DateColumn("Validade", format="DD/MM/YYYY")},
-            )
+        v = val.assign(Situação=val["Dias"].map(situacao))
+        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Dia 0", "Dias", "Vence em"]]
+        st.dataframe(
+            v.style.apply(cor_linha, axis=1),
+            hide_index=True, height=200,
+            column_config={
+                "Dia 0": st.column_config.DateColumn("Dia 0", format="DD/MM/YYYY"),
+                "Vence em": st.column_config.DateColumn("Vence em", format="DD/MM/YYYY"),
+            },
+        )
 
 st.markdown(
     '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>',
