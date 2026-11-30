@@ -178,8 +178,8 @@ def tabela_validade():
             "Tecido": tecido,
             "Status": status,
             "Classificação": classif,
-            "Dia 0": pd.to_datetime(df[campo], errors="coerce"),
-        }).dropna(subset=["Dia 0"]))
+            "Cadastro": pd.to_datetime(df[campo], errors="coerce"),
+        }).dropna(subset=["Cadastro"]))
     if not partes:
         return pd.DataFrame()
     t = pd.concat(partes, ignore_index=True)
