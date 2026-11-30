@@ -96,7 +96,6 @@ def carregar():
     return df, labels, escolhas, datetime.now(TZ)
 
 
-# ---------------------------------------------------------------- atualização automática
 def assinatura():
     """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
     dados = api(content="record", type="flat", rawOrLabel="raw")
@@ -115,7 +114,6 @@ def monitorar_redcap():
 df, labels, escolhas, atualizado = carregar()
 
 
-# ---------------------------------------------------------------- funções
 def decodificar(campo):
     if campo not in df:
         return pd.Series(dtype=object)
@@ -268,7 +266,7 @@ def cor_linha(row):
 with st.container(border=True):
     st.markdown("##### Tecidos por dias desde a preservação")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
-               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
     if val.empty:
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
