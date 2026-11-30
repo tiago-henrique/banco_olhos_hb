@@ -11,15 +11,17 @@ import streamlit as st
 st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
 TZ = ZoneInfo("America/Sao_Paulo")
 
-CAMPO_CORNEA = "pc_codigo"
+# ---------------------------------------------------------------- campos
+CAMPO_CORNEA = "pc_codigo"              # 1 registro com código = 1 córnea cadastrada
 CAMPO_STATUS = "pc_status_cornea"
 CAMPO_CLASSIF = "pc_classificacao"
-CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]
+CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]  # campos Sim/Não
 ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
-VALIDADE_CORNEA = "pc_data_validade_cornea"
-VALIDADE_ESCLERA = "ie_validade_tecido"
+VALIDADE_CORNEA = "pc_data_validade_cornea"   # validade da córnea (tecido)
+VALIDADE_ESCLERA = "ie_validade_tecido"       # validade da esclera (tecido)
 
+# ---------------------------------------------------------------- tema hospitalar
 AZUL_ESCURO, AZUL, TEAL, CINZA = "#0B3C5D", "#0B6E99", "#1FA39A", "#C9D6E2"
 PALETA = [AZUL, TEAL, "#5FA8D3", "#1B4965", "#62B6CB", "#9AD1D4"]
 px.defaults.template = "plotly_white"
@@ -56,6 +58,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
+# ---------------------------------------------------------------- REDCap
 def api(**dados):
     r = requests.post(
         st.secrets["REDCAP_URL"],
@@ -65,6 +69,7 @@ def api(**dados):
     r.raise_for_status()
     return r.json()
 
+
 def parse_choices(txt):
     out = {}
     for item in str(txt or "").split("|"):
@@ -72,6 +77,7 @@ def parse_choices(txt):
             k, v = item.split(",", 1)
             out[k.strip()] = v.strip()
     return out
+
 
 @st.cache_data(ttl=600, show_spinner="Carregando dados do REDCap...")
 def carregar():
@@ -86,13 +92,16 @@ def carregar():
         elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
     df = pd.DataFrame(registros).replace("", pd.NA)
-    df = df.groupby("record_id", sort=False).first().reset_index()
+    df = df.groupby("record_id", sort=False).first().reset_index()  # 1 linha por registro
     return df, labels, escolhas, datetime.now(TZ)
 
+
+# ---------------------------------------------------------------- atualização automática
 def assinatura():
     """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
     dados = api(content="record", type="flat", rawOrLabel="raw")
     return hashlib.md5(json.dumps(dados, sort_keys=True).encode()).hexdigest()
+
 
 @st.fragment(run_every="60s")
 def monitorar_redcap():
@@ -102,18 +111,24 @@ def monitorar_redcap():
         st.cache_data.clear()
         st.rerun(scope="app")
 
+
 df, labels, escolhas, atualizado = carregar()
 
+
+# ---------------------------------------------------------------- funções
 def decodificar(campo):
     if campo not in df:
         return pd.Series(dtype=object)
     return df[campo].map(escolhas.get(campo, {})).fillna(df[campo]).dropna()
 
+
 def contagem(campo):
     return decodificar(campo).value_counts().rename_axis("Categoria").reset_index(name="Quantidade")
 
+
 def n_resp(campo, valor):
     return int((df[campo] == valor).sum()) if campo in df else 0
+
 
 def estilo(fig, titulo, altura=290):
     fig.update_layout(
@@ -123,6 +138,7 @@ def estilo(fig, titulo, altura=290):
         legend=dict(orientation="h", y=-0.08), xaxis_title=None, yaxis_title=None,
     )
     st.plotly_chart(fig)
+
 
 def donut(campo, titulo):
     with st.container(border=True):
@@ -135,6 +151,7 @@ def donut(campo, titulo):
         fig.update_traces(textinfo="value+percent", marker_line=dict(color="#fff", width=2))
         estilo(fig, titulo)
 
+
 def barras(campo, titulo):
     with st.container(border=True):
         d = contagem(campo)
@@ -146,20 +163,24 @@ def barras(campo, titulo):
         fig.update_traces(marker_color=AZUL, textposition="outside")
         estilo(fig, titulo)
 
+
 def tabela_validade():
     hoje = pd.Timestamp(datetime.now(TZ).date())
     partes = []
     for tecido, campo in [("Córnea", VALIDADE_CORNEA), ("Esclera", VALIDADE_ESCLERA)]:
         if campo not in df:
             continue
-        status = "—"
+        status, classif = "—", "—"
         if tecido == "Córnea" and CAMPO_STATUS in df:
             status = df[CAMPO_STATUS].map(escolhas.get(CAMPO_STATUS, {})).fillna(df[CAMPO_STATUS]).fillna("—")
+        if tecido == "Córnea" and CAMPO_CLASSIF in df:
+            classif = df[CAMPO_CLASSIF].map(escolhas.get(CAMPO_CLASSIF, {})).fillna(df[CAMPO_CLASSIF]).fillna("—")
         partes.append(pd.DataFrame({
             "Registro": df["record_id"],
             "Código": df[CAMPO_CORNEA] if CAMPO_CORNEA in df else "—",
             "Tecido": tecido,
             "Status": status,
+            "Classificação": classif,
             "Validade": pd.to_datetime(df[campo], errors="coerce"),
         }).dropna(subset=["Validade"]))
     if not partes:
@@ -168,6 +189,8 @@ def tabela_validade():
     t["Dias restantes"] = (t["Validade"] - hoje).dt.days
     return t.sort_values("Dias restantes")
 
+
+# ---------------------------------------------------------------- números
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
 esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
 esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
@@ -175,6 +198,7 @@ rotulos_esc = pd.concat([decodificar(ESCLERA_DIREITA), decodificar(ESCLERA_ESQUE
 esc_inteira = int(rotulos_esc.astype(str).str.contains("inteira", case=False).sum())
 total_escleras = esc_d + esc_e
 
+# ---------------------------------------------------------------- barra lateral
 with st.sidebar:
     st.markdown("### Configurações")
     janela = st.slider("Alertar vencimento com até (dias)", 1, 30, 14)
@@ -189,6 +213,7 @@ val = tabela_validade()
 vencidos = int((val["Dias restantes"] < 0).sum()) if not val.empty else 0
 a_vencer = int(val["Dias restantes"].between(0, janela).sum()) if not val.empty else 0
 
+# ---------------------------------------------------------------- cabeçalho e indicadores
 st.markdown(
     '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
     "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
@@ -203,6 +228,7 @@ k[3].metric("Botões priorizados", n_resp("pc_priorizado", "1"))
 k[4].metric(f"Vencem em {janela} dias", a_vencer)
 k[5].metric("Tecidos vencidos", vencidos)
 
+# ---------------------------------------------------------------- gráficos (uma linha)
 g1, g2, g3, g4 = st.columns(4)
 with g1:
     donut(CAMPO_STATUS, "Córneas por status")
@@ -225,25 +251,42 @@ with g4:
         fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
         estilo(fig, "Escleras")
 
+# ---------------------------------------------------------------- validade dos tecidos
+DIAS_VERDE = 5  # até este número de dias para vencer = verde
+
+
+def situacao(d):
+    if d < 0:
+        return "🔴 Vencido"
+    return "🟢 Até 5 dias" if d <= DIAS_VERDE else "🟡 A vencer"
+
+
+def cor_linha(row):
+    d = row["Dias restantes"]
+    if d < 0:
+        c = "background-color:#F8D7DA;color:#842029"
+    elif d <= DIAS_VERDE:
+        c = "background-color:#D1E7DD;color:#0F5132"
+    else:
+        c = "background-color:#FFF3CD;color:#664D03"
+    return [c] * len(row)
+
+
 with st.container(border=True):
-    st.markdown(f"##### Tecidos próximos do vencimento (até {janela} dias) e vencidos")
+    st.markdown(f"##### Tecidos vencidos e próximos do vencimento (até {janela} dias)")
+    st.caption(f"🟢 até {DIAS_VERDE} dias · 🟡 acima de {DIAS_VERDE} dias (até {janela}) · "
+               "🔴 vencidos — exibidos independentemente de status ou classificação")
     if val.empty:
         st.info("Nenhum tecido com data de validade preenchida.")
     else:
-        f1, f2 = st.columns([4, 1])
-        opcoes = sorted(val["Status"].astype(str).unique())
-        sel = f1.multiselect("Status", opcoes, default=opcoes)
-        incluir = f2.checkbox("Incluir vencidos", value=True)
-        v = val[val["Status"].astype(str).isin(sel) & (val["Dias restantes"] <= janela)]
-        if not incluir:
-            v = v[v["Dias restantes"] >= 0]
+        v = val[val["Dias restantes"] <= janela]
         if v.empty:
             st.success("Nenhum tecido vencido ou próximo do vencimento.")
         else:
-            v = v.assign(Situação=v["Dias restantes"].map(
-                lambda d: "🔴 Vencido" if d < 0 else ("🟠 Vence hoje" if d == 0 else "🟡 A vencer")))
+            v = v.assign(Situação=v["Dias restantes"].map(situacao))
+            v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Validade", "Dias restantes"]]
             st.dataframe(
-                v[["Situação", "Tecido", "Código", "Registro", "Status", "Validade", "Dias restantes"]],
+                v.style.apply(cor_linha, axis=1),
                 hide_index=True, height=200,
                 column_config={"Validade": st.column_config.DateColumn("Validade", format="DD/MM/YYYY")},
             )
