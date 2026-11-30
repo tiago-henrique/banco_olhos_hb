@@ -20,6 +20,7 @@ ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
 VALIDADE_CORNEA = "pc_data_validade_cornea"   # validade da córnea (tecido)
 VALIDADE_ESCLERA = "ie_validade_tecido"       # validade da esclera (tecido)
+JANELA_ALERTA = 5   # dias: tecidos com até 5 dias para vencer entram no alerta
 
 # ---------------------------------------------------------------- tema hospitalar
 AZUL_ESCURO, AZUL, TEAL, CINZA = "#0B3C5D", "#0B6E99", "#1FA39A", "#C9D6E2"
@@ -201,7 +202,7 @@ total_escleras = esc_d + esc_e
 # ---------------------------------------------------------------- barra lateral
 with st.sidebar:
     st.markdown("### Configurações")
-    janela = st.slider("Alertar vencimento com até (dias)", 1, 30, 14)
+    janela = JANELA_ALERTA
     if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
@@ -225,7 +226,7 @@ k[0].metric("Córneas", total_corneas)
 k[1].metric("Escleras", total_escleras)
 k[2].metric("Botões preservados", n_resp("pc_preservado", "1"))
 k[3].metric("Botões priorizados", n_resp("pc_priorizado", "1"))
-k[4].metric(f"Vencem em {janela} dias", a_vencer)
+k[4].metric(f"Vencem em até {janela} dias", a_vencer)
 k[5].metric("Tecidos vencidos", vencidos)
 
 # ---------------------------------------------------------------- gráficos (uma linha)
@@ -252,20 +253,17 @@ with g4:
         estilo(fig, "Escleras")
 
 # ---------------------------------------------------------------- validade dos tecidos
-DIAS_VERDE = 5  # até este número de dias para vencer = verde
-
-
 def situacao(d):
     if d < 0:
         return "🔴 Vencido"
-    return "🟢 Até 5 dias" if d <= DIAS_VERDE else "🟡 A vencer"
+    return "🟢 Faltam 5 dias" if d >= JANELA_ALERTA else f"🟡 Faltam {d} dia(s)"
 
 
 def cor_linha(row):
     d = row["Dias restantes"]
     if d < 0:
         c = "background-color:#F8D7DA;color:#842029"
-    elif d <= DIAS_VERDE:
+    elif d >= JANELA_ALERTA:
         c = "background-color:#D1E7DD;color:#0F5132"
     else:
         c = "background-color:#FFF3CD;color:#664D03"
@@ -274,8 +272,8 @@ def cor_linha(row):
 
 with st.container(border=True):
     st.markdown(f"##### Tecidos vencidos e próximos do vencimento (até {janela} dias)")
-    st.caption(f"🟢 até {DIAS_VERDE} dias · 🟡 acima de {DIAS_VERDE} dias (até {janela}) · "
-               "🔴 vencidos — exibidos independentemente de status ou classificação")
+    st.caption("🟢 faltam 5 dias · 🟡 faltam 4 dias ou menos · 🔴 vencidos "
+               "— vencidos aparecem independentemente de status ou classificação")
     if val.empty:
         st.info("Nenhum tecido com data de validade preenchida.")
     else:
