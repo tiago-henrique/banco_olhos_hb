@@ -166,7 +166,6 @@ def tabela_validade():
         return pd.DataFrame()
     t = pd.concat(partes, ignore_index=True)
     t["Dias restantes"] = (t["Validade"] - hoje).dt.days
-    t = t.abs(t)
     return t.sort_values("Dias restantes")
 
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
