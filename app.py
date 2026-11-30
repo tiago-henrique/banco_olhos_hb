@@ -97,7 +97,6 @@ def carregar():
 
 
 def assinatura():
-    """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
     dados = api(content="record", type="flat", rawOrLabel="raw")
     return hashlib.md5(json.dumps(dados, sort_keys=True).encode()).hexdigest()
 
@@ -189,7 +188,6 @@ def tabela_validade():
     return t.sort_values("Dias", ascending=False)
 
 
-# ---------------------------------------------------------------- números
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
 esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
 esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
