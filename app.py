@@ -8,7 +8,7 @@ import plotly.express as px
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
+st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="", layout="wide")
 TZ = ZoneInfo("America/Sao_Paulo")
 
 
