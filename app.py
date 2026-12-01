@@ -79,6 +79,10 @@ def parse_choices(txt):
     return out
 
 
+def hash_dados(dados):
+    return hashlib.md5(json.dumps(dados, sort_keys=True).encode()).hexdigest()
+
+
 @st.cache_data(ttl=600, show_spinner="Carregando dados do REDCap...")
 def carregar():
     meta = api(content="metadata")
@@ -91,26 +95,29 @@ def carregar():
             escolhas[f] = {"1": "Sim", "0": "Não"}
         elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
+    assin = hash_dados(registros)  # assinatura dos dados que estão sendo exibidos
     df = pd.DataFrame(registros).replace("", pd.NA)
     df = df.groupby("record_id", sort=False).first().reset_index()
-    return df, labels, escolhas, datetime.now(TZ)
-
-
-def assinatura():
-    dados = api(content="record", type="flat", rawOrLabel="raw")
-    return hashlib.md5(json.dumps(dados, sort_keys=True).encode()).hexdigest()
+    return df, labels, escolhas, datetime.now(TZ), assin
 
 
 @st.fragment(run_every="60s")
-def monitorar_redcap():
-    nova = assinatura()
-    if st.session_state.setdefault("assinatura", nova) != nova:
-        st.session_state["assinatura"] = nova
+def monitorar_redcap(assin_carregada, lido_em):
+    """Roda a cada 60 s: compara o REDCap atual com os dados exibidos e recarrega se mudou."""
+    verificado_em = datetime.now(TZ)
+    st.caption(f"Última leitura: {lido_em:%d/%m/%Y %H:%M:%S}")
+    st.caption(f"Última verificação: {verificado_em:%d/%m/%Y %H:%M:%S}")
+    st.caption("O painel verifica o REDCap a cada 60 segundos.")
+    try:
+        nova = hash_dados(api(content="record", type="flat", rawOrLabel="raw"))
+    except Exception:
+        return  # falha momentânea da API: tenta de novo no próximo ciclo
+    if nova != assin_carregada:
         st.cache_data.clear()
         st.rerun(scope="app")
 
 
-df, labels, escolhas, atualizado = carregar()
+df, labels, escolhas, atualizado, assin_atual = carregar()
 
 
 def decodificar(campo):
@@ -200,9 +207,7 @@ with st.sidebar:
     if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
-    st.caption(f"Última leitura: {atualizado:%d/%m/%Y %H:%M}")
-    st.caption("O painel verifica o REDCap a cada 60 segundos.")
-monitorar_redcap()
+    monitorar_redcap(assin_atual, atualizado)
 
 val = tabela_validade()
 vencidos = int((val["Dias"] > DIAS_AMARELO).sum()) if not val.empty else 0
@@ -287,14 +292,3 @@ with st.container(border=True):
         v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Data da preservação", "Dias", "Data de vencimento"]]
         st.dataframe(
             v.style.apply(cor_linha, axis=1),
-            hide_index=True, height=200,
-            column_config={
-                "Data da preservação": st.column_config.DateColumn("Data da preservação", format="DD/MM/YYYY"),
-                "Data de vencimento": st.column_config.DateColumn("Data de vencimento", format="DD/MM/YYYY"),
-            },
-        )
-
-st.markdown(
-    '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>',
-    unsafe_allow_html=True,
-)
