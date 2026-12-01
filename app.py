@@ -222,6 +222,21 @@ k[3].metric("Botões priorizados", n_resp("pc_priorizado", "1"))
 k[4].metric(f"Em atenção (dia {DIAS_VERDE + 1} a {DIAS_AMARELO})", em_atencao)
 k[5].metric(f"Vencidos (acima de {DIAS_AMARELO} dias)", vencidos)
 
+# Card "Vencidos" em vermelho (6ª coluna dos KPIs) quando houver tecidos vencidos
+if vencidos > 0:
+    st.markdown(
+        """
+        <style>
+        div[data-testid="stHorizontalBlock"]:has(> div:nth-child(6)) > div:nth-child(6) [data-testid="stMetric"] {
+            background: #FDECEC; border: 1px solid #F5C2C7; border-left: 5px solid #DC3545;
+        }
+        div[data-testid="stHorizontalBlock"]:has(> div:nth-child(6)) > div:nth-child(6) [data-testid="stMetricLabel"] { color: #842029; }
+        div[data-testid="stHorizontalBlock"]:has(> div:nth-child(6)) > div:nth-child(6) [data-testid="stMetricValue"] { color: #DC3545; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
 g1, g2, g3, g4 = st.columns(4)
 with g1:
     donut(CAMPO_STATUS, "Córneas por status")
@@ -254,18 +269,14 @@ def cor_linha(row):
     d = row["Dias"]
     if d > DIAS_AMARELO:
         c = "background-color: #FFF; color: #842029"
-        #c = "background-color:#F8D7DA;color:#842029"
     elif d > DIAS_VERDE:
         c = "background-color: #FFF; color: #664D03"
-        #c = "background-color:#FFF3CD;color:#664D03"
     else:
         c = "background-color: #FFF; color: #0F5132"
-        #c = "background-color:#D1E7DD;color:#0F5132"
     return [c] * len(row)
 
 
 with st.container(border=True):
-    #st.markdown("##### Tecidos por dias desde a preservação")
     st.markdown("##### Monitoramento de Validade de Tecidos")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
                f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
