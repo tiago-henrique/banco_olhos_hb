@@ -103,9 +103,8 @@ def carregar():
 
 @st.fragment(run_every="60s")
 def monitorar_redcap(assin_carregada, lido_em):
-    """Roda a cada 60 s: compara o REDCap atual com os dados exibidos e recarrega se mudou."""
     verificado_em = datetime.now(TZ)
-    st.caption(f"Última leitura: {lido_em:%d/%m/%Y %H:%M:%S}")
+    #st.caption(f"Última leitura: {lido_em:%d/%m/%Y %H:%M:%S}")
     st.caption(f"Última verificação: {verificado_em:%d/%m/%Y %H:%M:%S}")
     st.caption("O painel verifica o REDCap a cada 60 segundos.")
     try:
