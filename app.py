@@ -292,3 +292,14 @@ with st.container(border=True):
         v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Data da preservação", "Dias", "Data de vencimento"]]
         st.dataframe(
             v.style.apply(cor_linha, axis=1),
+            hide_index=True, height=200,
+            column_config={
+                "Data da preservação": st.column_config.DateColumn("Data da preservação", format="DD/MM/YYYY"),
+                "Data de vencimento": st.column_config.DateColumn("Data de vencimento", format="DD/MM/YYYY"),
+            },
+        )
+
+st.markdown(
+    '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>',
+    unsafe_allow_html=True,
+)
