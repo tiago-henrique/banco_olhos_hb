@@ -117,6 +117,34 @@ def monitorar_redcap():
 df, labels, escolhas, atualizado = carregar()
 
 
+# ---------------------------------------------------------------- filtro por mês
+def data_referencia(base):
+    """Data que define o mês do registro: preservação da córnea; se vazia, a da esclera."""
+    datas = [pd.to_datetime(base[c], errors="coerce")
+             for c in (DATA_ZERO_CORNEA, DATA_ZERO_ESCLERA) if c in base]
+    if not datas:
+        return pd.Series(pd.NaT, index=base.index)
+    ref = datas[0]
+    for d in datas[1:]:
+        ref = ref.fillna(d)
+    return ref
+
+
+TODOS = "Todos os registros"
+ref_data = data_referencia(df)
+meses = sorted(ref_data.dropna().dt.to_period("M").unique(), reverse=True)
+
+with st.sidebar:
+    st.markdown("### Período")
+    periodo = st.selectbox("Exibir dados de", [TODOS] + [m.strftime("%m/%Y") for m in meses])
+
+if periodo != TODOS:
+    df = df[ref_data.dt.strftime("%m/%Y") == periodo].reset_index(drop=True)
+
+with st.sidebar:
+    st.caption(f"{len(df)} registro(s) exibido(s)")
+
+
 # ---------------------------------------------------------------- funções
 def decodificar(campo):
     if campo not in df:
@@ -216,9 +244,10 @@ vencidos = int((val["Dias"] > DIAS_AMARELO).sum()) if not val.empty else 0
 em_atencao = int(val["Dias"].between(DIAS_VERDE + 1, DIAS_AMARELO).sum()) if not val.empty else 0
 
 # ---------------------------------------------------------------- cabeçalho e indicadores
+subtitulo_periodo = "todos os registros" if periodo == TODOS else f"período: {periodo}"
 st.markdown(
     '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
-    "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
+    f"<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap · {subtitulo_periodo}</p></div>",
     unsafe_allow_html=True,
 )
 
@@ -252,6 +281,7 @@ with g4:
                                    "Qtd": [esc_inteira, esc_d, esc_e]}), x="Tipo", y="Qtd", text="Qtd")
         fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
         estilo(fig, "Escleras")
+
 
 # ---------------------------------------------------------------- validade dos tecidos
 def situacao(d):
