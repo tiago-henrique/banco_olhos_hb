@@ -19,6 +19,16 @@ ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
 DATA_ZERO_CORNEA = "pc_data_preservacao"
 DATA_ZERO_ESCLERA = "ie_data_preservacao"
+# Retirada / equipe de transplante por lado da córnea (D = direita, E = esquerda).
+# A ordem importa: se houve regresso e nova retirada (receptor 2), vale o mais recente.
+CAMPOS_RETIRADA = {
+    "D": ["pc_data_retirada_receptor_cd", "pc_data_retirada_cd"],
+    "E": ["pc_data_retirada_receptor_ce", "pc_data_retirada_ce"],
+}
+CAMPOS_EQUIPE_TX = {
+    "D": ["pc_instituicao_equipe_tx_receptor_2_cd", "pc_instituicao_equipe_tx_cd"],
+    "E": ["pc_instituicao_equipe_tx_receptor_2_ce", "pc_instituicao_equipe_tx_ce"],
+}
 DIAS_VERDE = 10
 DIAS_AMARELO = 14
 
@@ -196,13 +206,52 @@ def barras(campo, titulo):
         estilo(fig, titulo)
 
 
+def primeiro_valor(campos):
+    """Primeiro campo preenchido da lista, linha a linha."""
+    serie = pd.Series(pd.NA, index=df.index, dtype=object)
+    for c in campos:
+        if c in df:
+            serie = serie.fillna(df[c])
+    return serie
+
+
+def juntar_lados(direita, esquerda):
+    """Une direito/esquerdo numa célula: valor único se iguais, senão 'D: … · E: …'."""
+    textos = []
+    for d, e in zip(direita, esquerda):
+        d_ok, e_ok = pd.notna(d), pd.notna(e)
+        if d_ok and e_ok:
+            textos.append(str(d) if d == e else f"D: {d} · E: {e}")
+        elif d_ok:
+            textos.append(f"D: {d}")
+        elif e_ok:
+            textos.append(f"E: {e}")
+        else:
+            textos.append("—")
+    return pd.Series(textos, index=df.index)
+
+
+def retirada_e_equipe_cornea():
+    """Data da retirada e Instituição / Equipe Tx das córneas (lados D e E combinados)."""
+    datas = {l: pd.to_datetime(primeiro_valor(CAMPOS_RETIRADA[l]), errors="coerce")
+                .dt.strftime("%d/%m/%Y") for l in "DE"}
+    equipes = {l: primeiro_valor(CAMPOS_EQUIPE_TX[l]).map(
+                   lambda x: x.strip() if isinstance(x, str) and x.strip() else pd.NA)
+               for l in "DE"}
+    return juntar_lados(datas["D"], datas["E"]), juntar_lados(equipes["D"], equipes["E"])
+
+
 def tabela_validade():
     hoje = pd.Timestamp(datetime.now(TZ).date())
     partes = []
+    retirada_cornea, equipe_cornea = retirada_e_equipe_cornea()
     for tecido, campo in [("Córnea", DATA_ZERO_CORNEA), ("Esclera", DATA_ZERO_ESCLERA)]:
         if campo not in df:
             continue
         status, classif = "—", "—"
+        retirada, equipe = "—", "—"  # escleras não têm esses campos no REDCap
+        if tecido == "Córnea":
+            retirada, equipe = retirada_cornea, equipe_cornea
         if tecido == "Córnea" and CAMPO_STATUS in df:
             status = df[CAMPO_STATUS].map(escolhas.get(CAMPO_STATUS, {})).fillna(df[CAMPO_STATUS]).fillna("—")
         if tecido == "Córnea" and CAMPO_CLASSIF in df:
@@ -214,6 +263,8 @@ def tabela_validade():
             "Status": status,
             "Classificação": classif,
             "Data da preservação": pd.to_datetime(df[campo], errors="coerce"),
+            "Data da retirada": retirada,
+            "Instituição / Equipe Tx": equipe,
         }).dropna(subset=["Data da preservação"]))
     if not partes:
         return pd.DataFrame()
@@ -310,7 +361,8 @@ with st.container(border=True):
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
         v = val.assign(Situação=val["Dias"].map(situacao))
-        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Data da preservação", "Dias", "Data de vencimento"]]
+        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Data da preservação", "Dias", "Data de vencimento",
+               "Data da retirada", "Instituição / Equipe Tx"]]
         st.dataframe(
             v.style.apply(cor_linha, axis=1),
             hide_index=True, height=200,
