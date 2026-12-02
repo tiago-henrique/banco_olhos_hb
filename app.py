@@ -304,27 +304,6 @@ k[3].metric("Botões priorizados", n_resp("pc_priorizado", "1"))
 k[4].metric(f"Em atenção (dia {DIAS_VERDE + 1} a {DIAS_AMARELO})", em_atencao)
 k[5].metric(f"Vencidos (acima de {DIAS_AMARELO} dias)", vencidos)
 
-g1, g2, g3, g4 = st.columns(4)
-with g1:
-    donut(CAMPO_STATUS, "Córneas por status")
-with g2:
-    donut(CAMPO_CLASSIF, "Classificação")
-with g3:
-    with st.container(border=True):
-        linhas = []
-        for c in CAMPOS_BOTAO:
-            nome = labels.get(c, c)
-            linhas += [{"Campo": nome, "Resposta": "Sim", "Qtd": n_resp(c, "1")},
-                       {"Campo": nome, "Resposta": "Não", "Qtd": n_resp(c, "0")}]
-        fig = px.bar(pd.DataFrame(linhas), y="Campo", x="Qtd", color="Resposta", orientation="h",
-                     barmode="group", text="Qtd", color_discrete_map={"Sim": AZUL, "Não": CINZA})
-        estilo(fig, "Botão corneano")
-with g4:
-    with st.container(border=True):
-        fig = px.bar(pd.DataFrame({"Tipo": ["Inteira", "Direita", "Esquerda"],
-                                   "Qtd": [esc_inteira, esc_d, esc_e]}), x="Tipo", y="Qtd", text="Qtd")
-        fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
-        estilo(fig, "Escleras")
 
 
 def situacao(d):
@@ -380,6 +359,28 @@ with st.container(border=True):
         st.info("Nenhuma córnea com data de retirada ou equipe de transplante preenchida.")
     else:
         st.dataframe(ret.sort_values("Código"), hide_index=True, height=200)
+
+g1, g2, g3, g4 = st.columns(4)
+with g1:
+    donut(CAMPO_STATUS, "Córneas por status")
+with g2:
+    donut(CAMPO_CLASSIF, "Classificação")
+with g3:
+    with st.container(border=True):
+        linhas = []
+        for c in CAMPOS_BOTAO:
+            nome = labels.get(c, c)
+            linhas += [{"Campo": nome, "Resposta": "Sim", "Qtd": n_resp(c, "1")},
+                       {"Campo": nome, "Resposta": "Não", "Qtd": n_resp(c, "0")}]
+        fig = px.bar(pd.DataFrame(linhas), y="Campo", x="Qtd", color="Resposta", orientation="h",
+                     barmode="group", text="Qtd", color_discrete_map={"Sim": AZUL, "Não": CINZA})
+        estilo(fig, "Botão corneano")
+with g4:
+    with st.container(border=True):
+        fig = px.bar(pd.DataFrame({"Tipo": ["Inteira", "Direita", "Esquerda"],
+                                   "Qtd": [esc_inteira, esc_d, esc_e]}), x="Tipo", y="Qtd", text="Qtd")
+        fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
+        estilo(fig, "Escleras")
 
 st.markdown(
     '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>',
