@@ -110,7 +110,7 @@ def monitorar_redcap(slot):
     except Exception as e:
         slot.caption(f"⚠️ Falha na verificação ({agora:%H:%M:%S}): {e}")
         return
-    slot.caption(f"🔄 Última verificação: {agora:%d/%m/%Y %H:%M:%S}")
+    slot.caption(f"Última verificação: {agora:%d/%m/%Y %H:%M:%S}")
     anterior = st.session_state.get("assinatura")
     st.session_state["assinatura"] = nova
     if anterior is not None and anterior != nova:
