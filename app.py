@@ -8,7 +8,7 @@ import plotly.express as px
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
+st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="", layout="wide")
 TZ = ZoneInfo("America/Sao_Paulo")
 
 CAMPO_CORNEA = "pc_codigo"
@@ -247,8 +247,7 @@ em_atencao = int(val["Dias"].between(DIAS_VERDE + 1, DIAS_AMARELO).sum()) if not
 subtitulo_periodo = "todos os registros" if periodo == TODOS else f"período: {periodo}"
 st.markdown(
     '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
-    f"<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap · {subtitulo_periodo}"
-    f" · 🕒 Última atualização: {atualizado:%d/%m/%Y às %H:%M:%S}</p></div>",
+    f"<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap · {subtitulo_periodo}",
     unsafe_allow_html=True,
 )
 
@@ -306,7 +305,7 @@ def cor_linha(row):
 with st.container(border=True):
     st.markdown("##### Tecidos por dias desde a preservação")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
-               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
     if val.empty:
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
