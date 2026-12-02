@@ -244,14 +244,10 @@ def retirada_e_equipe_cornea():
 def tabela_validade():
     hoje = pd.Timestamp(datetime.now(TZ).date())
     partes = []
-    retirada_cornea, equipe_cornea = retirada_e_equipe_cornea()
     for tecido, campo in [("Córnea", DATA_ZERO_CORNEA), ("Esclera", DATA_ZERO_ESCLERA)]:
         if campo not in df:
             continue
         status, classif = "—", "—"
-        retirada, equipe = "—", "—"  # escleras não têm esses campos no REDCap
-        if tecido == "Córnea":
-            retirada, equipe = retirada_cornea, equipe_cornea
         if tecido == "Córnea" and CAMPO_STATUS in df:
             status = df[CAMPO_STATUS].map(escolhas.get(CAMPO_STATUS, {})).fillna(df[CAMPO_STATUS]).fillna("—")
         if tecido == "Córnea" and CAMPO_CLASSIF in df:
@@ -263,8 +259,6 @@ def tabela_validade():
             "Status": status,
             "Classificação": classif,
             "Data da preservação": pd.to_datetime(df[campo], errors="coerce"),
-            "Data da retirada": retirada,
-            "Instituição / Equipe Tx": equipe,
         }).dropna(subset=["Data da preservação"]))
     if not partes:
         return pd.DataFrame()
@@ -361,8 +355,7 @@ with st.container(border=True):
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
         v = val.assign(Situação=val["Dias"].map(situacao))
-        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Data da preservação", "Dias", "Data de vencimento",
-               "Data da retirada", "Instituição / Equipe Tx"]]
+        v = v[["Situação", "Tecido", "Código", "Registro", "Status", "Classificação", "Data da preservação", "Dias", "Data de vencimento"]]
         st.dataframe(
             v.style.apply(cor_linha, axis=1),
             hide_index=True, height=200,
@@ -371,6 +364,22 @@ with st.container(border=True):
                 "Data de vencimento": st.column_config.DateColumn("Data de vencimento", format="DD/MM/YYYY"),
             },
         )
+
+with st.container(border=True):
+    st.markdown("##### Retirada e equipe de transplante (córneas)")
+    st.caption("D = córnea direita · E = córnea esquerda. Em caso de regresso, vale a retirada mais recente.")
+    retirada, equipe = retirada_e_equipe_cornea()
+    ret = pd.DataFrame({
+        "Código": df[CAMPO_CORNEA] if CAMPO_CORNEA in df else "—",
+        "Registro": df["record_id"],
+        "Data da retirada": retirada,
+        "Instituição / Equipe Tx": equipe,
+    })
+    ret = ret[(ret["Data da retirada"] != "—") | (ret["Instituição / Equipe Tx"] != "—")]
+    if ret.empty:
+        st.info("Nenhuma córnea com data de retirada ou equipe de transplante preenchida.")
+    else:
+        st.dataframe(ret.sort_values("Código"), hide_index=True, height=200)
 
 st.markdown(
     '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>',
