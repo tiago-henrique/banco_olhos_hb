@@ -8,21 +8,22 @@ import plotly.express as px
 import requests
 import streamlit as st
 
-st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="", layout="wide")
+st.set_page_config(page_title="Banco de Olhos – Hospital de Base", page_icon="👁️", layout="wide")
 TZ = ZoneInfo("America/Sao_Paulo")
 
-
-CAMPO_CORNEA = "pc_codigo"
+# ---------------------------------------------------------------- campos
+CAMPO_CORNEA = "pc_codigo"              # 1 registro com código = 1 córnea cadastrada
 CAMPO_STATUS = "pc_status_cornea"
 CAMPO_CLASSIF = "pc_classificacao"
-CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]
+CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]  # campos Sim/Não
 ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
-DATA_ZERO_CORNEA = "pc_data_preservacao"
-DATA_ZERO_ESCLERA = "ie_data_preservacao"
-DIAS_VERDE = 10
-DIAS_AMARELO = 14
+DATA_ZERO_CORNEA = "pc_data_preservacao"    # dia 0 da córnea no banco
+DATA_ZERO_ESCLERA = "ie_data_preservacao"   # dia 0 da esclera no banco
+DIAS_VERDE = 10      # dia 0 ao 10 = verde
+DIAS_AMARELO = 14    # dia 11 ao 14 = amarelo; acima de 14 = vermelho (vencido)
 
+# ---------------------------------------------------------------- tema hospitalar
 AZUL_ESCURO, AZUL, TEAL, CINZA = "#0B3C5D", "#0B6E99", "#1FA39A", "#C9D6E2"
 PALETA = [AZUL, TEAL, "#5FA8D3", "#1B4965", "#62B6CB", "#9AD1D4"]
 px.defaults.template = "plotly_white"
@@ -60,6 +61,7 @@ st.markdown(
 )
 
 
+# ---------------------------------------------------------------- REDCap
 def api(**dados):
     r = requests.post(
         st.secrets["REDCAP_URL"],
@@ -79,10 +81,6 @@ def parse_choices(txt):
     return out
 
 
-def hash_dados(dados):
-    return hashlib.md5(json.dumps(dados, sort_keys=True).encode()).hexdigest()
-
-
 @st.cache_data(ttl=600, show_spinner="Carregando dados do REDCap...")
 def carregar():
     meta = api(content="metadata")
@@ -95,30 +93,31 @@ def carregar():
             escolhas[f] = {"1": "Sim", "0": "Não"}
         elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
-    assin = hash_dados(registros)  # assinatura dos dados que estão sendo exibidos
     df = pd.DataFrame(registros).replace("", pd.NA)
-    df = df.groupby("record_id", sort=False).first().reset_index()
-    return df, labels, escolhas, datetime.now(TZ), assin
+    df = df.groupby("record_id", sort=False).first().reset_index()  # 1 linha por registro
+    return df, labels, escolhas, datetime.now(TZ)
+
+
+# ---------------------------------------------------------------- atualização automática
+def assinatura():
+    """Impressão digital dos dados no REDCap: muda se houver registro novo ou editado."""
+    dados = api(content="record", type="flat", rawOrLabel="raw")
+    return hashlib.md5(json.dumps(dados, sort_keys=True).encode()).hexdigest()
 
 
 @st.fragment(run_every="60s")
-def monitorar_redcap(assin_carregada, lido_em):
-    verificado_em = datetime.now(TZ)
-    #st.caption(f"Última leitura: {lido_em:%d/%m/%Y %H:%M:%S}")
-    st.caption(f"Última verificação: {verificado_em:%d/%m/%Y %H:%M:%S}")
-    st.caption("O painel verifica o REDCap a cada 60 segundos.")
-    try:
-        nova = hash_dados(api(content="record", type="flat", rawOrLabel="raw"))
-    except Exception:
-        return  # falha momentânea da API: tenta de novo no próximo ciclo
-    if nova != assin_carregada:
+def monitorar_redcap():
+    nova = assinatura()
+    if st.session_state.setdefault("assinatura", nova) != nova:
+        st.session_state["assinatura"] = nova
         st.cache_data.clear()
         st.rerun(scope="app")
 
 
-df, labels, escolhas, atualizado, assin_atual = carregar()
+df, labels, escolhas, atualizado = carregar()
 
 
+# ---------------------------------------------------------------- funções
 def decodificar(campo):
     if campo not in df:
         return pd.Series(dtype=object)
@@ -194,6 +193,7 @@ def tabela_validade():
     return t.sort_values("Dias", ascending=False)
 
 
+# ---------------------------------------------------------------- números
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
 esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
 esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
@@ -201,17 +201,21 @@ rotulos_esc = pd.concat([decodificar(ESCLERA_DIREITA), decodificar(ESCLERA_ESQUE
 esc_inteira = int(rotulos_esc.astype(str).str.contains("inteira", case=False).sum())
 total_escleras = esc_d + esc_e
 
+# ---------------------------------------------------------------- barra lateral
 with st.sidebar:
     st.markdown("### Configurações")
     if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
-    monitorar_redcap(assin_atual, atualizado)
+    st.caption(f"Última leitura: {atualizado:%d/%m/%Y %H:%M}")
+    st.caption("O painel verifica o REDCap a cada 60 segundos.")
+monitorar_redcap()
 
 val = tabela_validade()
 vencidos = int((val["Dias"] > DIAS_AMARELO).sum()) if not val.empty else 0
 em_atencao = int(val["Dias"].between(DIAS_VERDE + 1, DIAS_AMARELO).sum()) if not val.empty else 0
 
+# ---------------------------------------------------------------- cabeçalho e indicadores
 st.markdown(
     '<div class="banner"><h1> Banco de Olhos – Hospital de Base</h1>'
     "<p>Painel de gestão de tecidos oculares · dados em tempo real via REDCap</p></div>",
@@ -226,21 +230,7 @@ k[3].metric("Botões priorizados", n_resp("pc_priorizado", "1"))
 k[4].metric(f"Em atenção (dia {DIAS_VERDE + 1} a {DIAS_AMARELO})", em_atencao)
 k[5].metric(f"Vencidos (acima de {DIAS_AMARELO} dias)", vencidos)
 
-# Card "Vencidos" em vermelho (6ª coluna dos KPIs) quando houver tecidos vencidos
-if vencidos > 0:
-    st.markdown(
-        """
-        <style>
-        div[data-testid="stHorizontalBlock"]:has(> div:nth-child(6)) > div:nth-child(6) [data-testid="stMetric"] {
-            background: #FDECEC; border: 1px solid #F5C2C7; border-left: 5px solid #DC3545;
-        }
-        div[data-testid="stHorizontalBlock"]:has(> div:nth-child(6)) > div:nth-child(6) [data-testid="stMetricLabel"] { color: #842029; }
-        div[data-testid="stHorizontalBlock"]:has(> div:nth-child(6)) > div:nth-child(6) [data-testid="stMetricValue"] { color: #DC3545; }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
+# ---------------------------------------------------------------- gráficos (uma linha)
 g1, g2, g3, g4 = st.columns(4)
 with g1:
     donut(CAMPO_STATUS, "Córneas por status")
@@ -263,6 +253,7 @@ with g4:
         fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
         estilo(fig, "Escleras")
 
+# ---------------------------------------------------------------- validade dos tecidos
 def situacao(d):
     if d > DIAS_AMARELO:
         return "🔴 Vencido"
@@ -272,18 +263,18 @@ def situacao(d):
 def cor_linha(row):
     d = row["Dias"]
     if d > DIAS_AMARELO:
-        c = "background-color: #FFF; color: #842029"
+        c = "background-color:#F8D7DA;color:#842029"
     elif d > DIAS_VERDE:
-        c = "background-color: #FFF; color: #664D03"
+        c = "background-color:#FFF3CD;color:#664D03"
     else:
-        c = "background-color: #FFF; color: #0F5132"
+        c = "background-color:#D1E7DD;color:#0F5132"
     return [c] * len(row)
 
 
 with st.container(border=True):
-    st.markdown("##### Monitoramento de Validade de Tecidos")
+    st.markdown("##### Tecidos por dias desde a preservação")
     st.caption(f"🟢 dia 0 ao {DIAS_VERDE} · 🟡 dia {DIAS_VERDE + 1} ao {DIAS_AMARELO} · "
-               f"🔴 acima de {DIAS_AMARELO} dias (vencido)")
+               f"🔴 acima de {DIAS_AMARELO} dias (vencido) — todos os tecidos, independentemente de status ou classificação")
     if val.empty:
         st.info("Nenhum tecido com data de preservação preenchida.")
     else:
