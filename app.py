@@ -102,11 +102,18 @@ def assinatura():
 
 
 @st.fragment(run_every="60s")
-def monitorar_redcap():
-    nova = assinatura()
-    st.session_state["ultima_verificacao"] = datetime.now(TZ)
-    if st.session_state.setdefault("assinatura", nova) != nova:
-        st.session_state["assinatura"] = nova
+def monitorar_redcap(slot):
+    """Verifica o REDCap a cada 60s e escreve o horário no placeholder da sidebar."""
+    agora = datetime.now(TZ)
+    try:
+        nova = assinatura()
+    except Exception as e:
+        slot.caption(f"⚠️ Falha na verificação ({agora:%H:%M:%S}): {e}")
+        return
+    slot.caption(f"🔄 Última verificação: {agora:%d/%m/%Y %H:%M:%S}")
+    anterior = st.session_state.get("assinatura")
+    st.session_state["assinatura"] = nova
+    if anterior is not None and anterior != nova:
         st.cache_data.clear()
         st.rerun(scope="app")
 
@@ -228,11 +235,10 @@ with st.sidebar:
     if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
-    st.caption(f"🕒 Última atualização: {atualizado:%d/%m/%Y %H:%M:%S}")
-    if "ultima_verificacao" in st.session_state:
-        st.caption(f"Última verificação: {st.session_state['ultima_verificacao']:%d/%m/%Y %H:%M:%S}")
+    st.caption(f"🕒 Última atualização dos dados: {atualizado:%d/%m/%Y %H:%M:%S}")
+    slot_verificacao = st.empty()
     st.caption("O painel verifica o REDCap a cada 60 segundos.")
-monitorar_redcap()
+monitorar_redcap(slot_verificacao)
 
 val = tabela_validade()
 vencidos = int((val["Dias"] > DIAS_AMARELO).sum()) if not val.empty else 0
@@ -287,13 +293,13 @@ def cor_linha(row):
     d = row["Dias"]
     if d > DIAS_AMARELO:
         c = "background-color:#FFF;color:#842029"
-        #c = "background-color:#F8D7DA;color:#842029"
+        # c = "background-color:#F8D7DA;color:#842029"
     elif d > DIAS_VERDE:
         c = "background-color:#FFF;color:#664D03"
-        #c = "background-color:#FFF3CD;color:#664D03"
+        # c = "background-color:#FFF3CD;color:#664D03"
     else:
-        c = "background-color: #FFF; color: #0F5132";
-        #c = "background-color:#D1E7DD;color:#0F5132"
+        c = "background-color: #FFF; color: #0F5132"
+        # c = "background-color:#D1E7DD;color:#0F5132"
     return [c] * len(row)
 
 
