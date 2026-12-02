@@ -286,11 +286,14 @@ def situacao(d):
 def cor_linha(row):
     d = row["Dias"]
     if d > DIAS_AMARELO:
-        c = "background-color:#F8D7DA;color:#842029"
+        c = "background-color:#FFF;color:#842029"
+        #c = "background-color:#F8D7DA;color:#842029"
     elif d > DIAS_VERDE:
-        c = "background-color:#FFF3CD;color:#664D03"
+        c = "background-color:#FFF;color:#664D03"
+        #c = "background-color:#FFF3CD;color:#664D03"
     else:
-        c = "background-color:#D1E7DD;color:#0F5132"
+        c = "background-color: #FFF; color: #0F5132";
+        #c = "background-color:#D1E7DD;color:#0F5132"
     return [c] * len(row)
 
 
