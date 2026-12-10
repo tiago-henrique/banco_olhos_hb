@@ -32,7 +32,7 @@ CAMPOS_EQUIPE_TX = {
 DIAS_VERDE = 10
 DIAS_AMARELO = 14
 # Tecidos com este status (texto parcial, sem diferenciar maiúsculas) saem da lista de validade.
-STATUS_OCULTAR = "aguardando prescri"
+STATUS_OCULTAR = "aguardando prescricao"
 
 AZUL_ESCURO, AZUL, TEAL, CINZA = "#0B3C5D", "#0B6E99", "#1FA39A", "#C9D6E2"
 PALETA = [AZUL, TEAL, "#5FA8D3", "#1B4965", "#62B6CB", "#9AD1D4"]
