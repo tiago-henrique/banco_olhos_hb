@@ -267,7 +267,7 @@ def tabela_validade():
     t = pd.concat(partes, ignore_index=True)
     # Tecidos aguardando prescrição saem da lista (e dos contadores de atenção/vencidos)
     aguardando = t["Status"].astype(str).str.contains(STATUS_OCULTAR, case=False, na=False)
-    t = t[~aguardando]
+    t = t[~aguarda]
     if t.empty:
         return pd.DataFrame()
     t["Dias"] = (hoje - t["Data da preservação"]).dt.days.clip(lower=0)
