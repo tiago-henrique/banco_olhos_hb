@@ -287,7 +287,7 @@ with st.sidebar:
     if st.button("Atualizar agora"):
         st.cache_data.clear()
         st.rerun()
-    st.caption(f"🕒 Última atualização dos dados: {atualizado:%d/%m/%Y %H:%M:%S}")
+    st.caption(f"Última atualização dos dados: {atualizado:%d/%m/%Y %H:%M:%S}")
     slot_verificacao = st.empty()
     st.caption("O painel verifica o REDCap a cada 60 segundos.")
 monitorar_redcap(slot_verificacao)
