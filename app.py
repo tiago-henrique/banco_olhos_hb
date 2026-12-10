@@ -15,11 +15,28 @@ CAMPO_CORNEA = "pc_codigo"
 CAMPO_STATUS = "pc_status_cornea"
 CAMPO_CLASSIF = "pc_classificacao"
 CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]
-ESCLERA_DIREITA = "ie_preservacao_d"
-ESCLERA_ESQUERDA = "ie_preservacao_e"
 DATA_ZERO_CORNEA = "pc_data_preservacao"
-# Prefixo: pega ie_data_preservacao, ie_data_preservacao_d, ie_data_preservacao_e etc.
 DATA_ZERO_ESCLERA = "ie_data_preservacao"
+
+# Escleras: até 3 por lado. O campo de "Não preservada" só guarda o valor "0" (nome muda no slot 2).
+# (lado, sufixo do slot, campo "Não preservada")
+ESCLERA_SLOTS = [
+    ("D", "", "ie_preservacao_d"),
+    ("D", "1", "ie_preservacao_d1"),
+    ("D", "2", "ie_nao_preservada_d2"),
+    ("E", "", "ie_preservacao_e"),
+    ("E", "1", "ie_preservacao_e1"),
+    ("E", "2", "ie_nao_preservada_e2"),
+]
+# Campos que, se preenchidos, indicam que o slot existe (prefixo ie_ e sufixo do slot são adicionados).
+ESCLERA_CAMPOS_SLOT = [
+    "destino", "data_transplante", "ficha_utilizacao", "data_devolucao", "ficha_devolucao",
+    "saiu_bo", "destino_pos_devolucao", "data_descarte", "motivo_descarte", "especifique_outros",
+]
+# Esclera com data de transplante ou de descarte já foi finalizada.
+ESCLERA_CAMPOS_FINAL = ["data_transplante", "data_descarte"]
+EXCLUIR_FINALIZADAS = True  # True = escleras transplantadas/descartadas saem da lista de validade
+
 # Retirada / equipe de transplante por lado da córnea (D = direita, E = esquerda).
 # A ordem importa: se houve regresso e nova retirada (receptor 2), vale o mais recente.
 CAMPOS_RETIRADA = {
@@ -101,7 +118,7 @@ def carregar():
         labels[f] = m["field_label"]
         if m["field_type"] == "yesno":
             escolhas[f] = {"1": "Sim", "0": "Não"}
-        elif m["field_type"] in ("radio", "dropdown", "checkbox"):
+        elif m["field_type"] in ("radio", "dropdown"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
     df = pd.DataFrame(registros).replace("", pd.NA)
     df = df.groupby("record_id", sort=False).first().reset_index()
@@ -134,15 +151,10 @@ def monitorar_redcap(slot):
 df, labels, escolhas, atualizado = carregar()
 
 
-def campos_data_esclera(base):
-    """Todas as colunas de data de preservação da esclera (única ou por lado)."""
-    return [c for c in base.columns if c.startswith(DATA_ZERO_ESCLERA)]
-
-
 def data_referencia(base):
     """Data que define o mês do registro: preservação da córnea; se vazia, a da esclera."""
-    cols = [c for c in [DATA_ZERO_CORNEA] + campos_data_esclera(base) if c in base]
-    datas = [pd.to_datetime(base[c], errors="coerce") for c in cols]
+    datas = [pd.to_datetime(base[c], errors="coerce")
+             for c in (DATA_ZERO_CORNEA, DATA_ZERO_ESCLERA) if c in base]
     if not datas:
         return pd.Series(pd.NaT, index=base.index)
     ref = datas[0]
@@ -178,30 +190,6 @@ def contagem(campo):
 
 def n_resp(campo, valor):
     return int((df[campo] == valor).sum()) if campo in df else 0
-
-
-def rotulo_campo(campo):
-    """Rótulo por linha de um campo: simples (radio/dropdown/texto) ou checkbox (campo___N).
-    Em checkbox, junta os rótulos marcados com ' + '. Linha sem resposta = NA."""
-    vazio = pd.Series(pd.NA, index=df.index, dtype=object)
-    if df.empty:
-        return vazio
-    if campo in df:
-        return df[campo].map(escolhas.get(campo, {})).fillna(df[campo])
-    cols = [c for c in df.columns if c.startswith(campo + "___")]
-    if not cols:
-        return vazio
-    mapa = {k.lower(): v for k, v in escolhas.get(campo, {}).items()}
-
-    def juntar(row):
-        nomes = []
-        for c in cols:
-            cod = c.split("___", 1)[1]
-            if str(row[c]) == "1":
-                nomes.append(mapa.get(cod.lower(), cod))
-        return " + ".join(nomes) if nomes else pd.NA
-
-    return df[cols].apply(juntar, axis=1).astype(object)
 
 
 def estilo(fig, titulo, altura=290):
@@ -273,37 +261,74 @@ def retirada_e_equipe_cornea():
     return juntar_lados(datas["D"], datas["E"]), juntar_lados(equipes["D"], equipes["E"])
 
 
-def tabela_validade():
-    hoje = pd.Timestamp(datetime.now(TZ).date())
-    # Córnea: uma data. Esclera: uma coluna de data (única ou por lado D/E).
-    fontes = [("Córnea", DATA_ZERO_CORNEA)]
-    for c in campos_data_esclera(df):
-        if c.endswith("_d"):
-            nome = "Esclera (D)"
-        elif c.endswith("_e"):
-            nome = "Esclera (E)"
-        else:
-            nome = "Esclera"
-        fontes.append((nome, c))
+def escleras():
+    """Uma linha por esclera existente (registro x slot).
 
+    Regras:
+    - O campo 'Não preservada' só guarda "0": quando marcado, a esclera NÃO foi preservada.
+    - Slots principais (D e E): existem quando há data de preservação, salvo se marcados 'Não preservada'.
+    - Slots extras (1 e 2): só existem se algum campo do slot estiver preenchido.
+    """
+    vazio = pd.Series(False, index=df.index)
+    tem_data = (pd.to_datetime(df[DATA_ZERO_ESCLERA], errors="coerce").notna()
+                if DATA_ZERO_ESCLERA in df else vazio)
     partes = []
-    for tecido, campo in fontes:
-        if campo not in df:
-            continue
-        status, classif = "—", "—"
-        if tecido == "Córnea" and CAMPO_STATUS in df:
-            status = df[CAMPO_STATUS].map(escolhas.get(CAMPO_STATUS, {})).fillna(df[CAMPO_STATUS]).fillna("—")
-        if tecido == "Córnea" and CAMPO_CLASSIF in df:
-            classif = df[CAMPO_CLASSIF].map(escolhas.get(CAMPO_CLASSIF, {})).fillna(df[CAMPO_CLASSIF]).fillna("—")
-        codigo = df[CAMPO_CORNEA].fillna("—") if CAMPO_CORNEA in df else "—"
+    for lado, n, flag in ESCLERA_SLOTS:
+        suf = f"{lado.lower()}{n}"
+        campos = [f"ie_{c}_{suf}" for c in ESCLERA_CAMPOS_SLOT if f"ie_{c}_{suf}" in df]
+        finais = [f"ie_{c}_{suf}" for c in ESCLERA_CAMPOS_FINAL if f"ie_{c}_{suf}" in df]
+        tem_dado = df[campos].notna().any(axis=1) if campos else vazio
+        finalizada = df[finais].notna().any(axis=1) if finais else vazio
+        nao_pres = (df[flag] == "0") if flag in df else vazio
+        existe = tem_data if n == "" else vazio
         partes.append(pd.DataFrame({
             "Registro": df["record_id"],
-            "Código": codigo,
-            "Tecido": tecido,
+            "Lado": lado,
+            "Slot": f"{lado}{n}",
+            "Preservada": (~nao_pres) & (tem_dado | existe),
+            "Não preservada": nao_pres,
+            "Finalizada": finalizada,
+        }))
+    return pd.concat(partes, ignore_index=True)
+
+
+def tabela_validade(esc):
+    hoje = pd.Timestamp(datetime.now(TZ).date())
+    partes = []
+    if DATA_ZERO_CORNEA in df:
+        status, classif = "—", "—"
+        if CAMPO_STATUS in df:
+            status = df[CAMPO_STATUS].map(escolhas.get(CAMPO_STATUS, {})).fillna(df[CAMPO_STATUS]).fillna("—")
+        if CAMPO_CLASSIF in df:
+            classif = df[CAMPO_CLASSIF].map(escolhas.get(CAMPO_CLASSIF, {})).fillna(df[CAMPO_CLASSIF]).fillna("—")
+        partes.append(pd.DataFrame({
+            "Registro": df["record_id"],
+            "Código": df[CAMPO_CORNEA] if CAMPO_CORNEA in df else "—",
+            "Tecido": "Córnea",
             "Status": status,
             "Classificação": classif,
-            "Data da preservação": pd.to_datetime(df[campo], errors="coerce"),
+            "Data da preservação": pd.to_datetime(df[DATA_ZERO_CORNEA], errors="coerce"),
         }).dropna(subset=["Data da preservação"]))
+
+    if DATA_ZERO_ESCLERA in df:
+        info = df[["record_id"]].assign(
+            Código=df[CAMPO_CORNEA] if CAMPO_CORNEA in df else "—",
+            Data=pd.to_datetime(df[DATA_ZERO_ESCLERA], errors="coerce"),
+        )
+        e = esc[esc["Preservada"]]
+        if EXCLUIR_FINALIZADAS:
+            e = e[~e["Finalizada"]]
+        e = e.merge(info, left_on="Registro", right_on="record_id", how="left")
+        if not e.empty:
+            partes.append(pd.DataFrame({
+                "Registro": e["Registro"],
+                "Código": e["Código"].fillna("—"),
+                "Tecido": "Esclera " + e["Slot"],
+                "Status": "—",
+                "Classificação": "—",
+                "Data da preservação": e["Data"],
+            }).dropna(subset=["Data da preservação"]))
+
     if not partes:
         return pd.DataFrame()
     t = pd.concat(partes, ignore_index=True)
@@ -318,12 +343,10 @@ def tabela_validade():
 
 
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
-rot_esc_d = rotulo_campo(ESCLERA_DIREITA)
-rot_esc_e = rotulo_campo(ESCLERA_ESQUERDA)
-esc_d = int(rot_esc_d.notna().sum())
-esc_e = int(rot_esc_e.notna().sum())
-rotulos_esc = pd.concat([rot_esc_d, rot_esc_e]).dropna()
-esc_inteira = int(rotulos_esc.astype(str).str.contains("inteira", case=False).sum())
+esc = escleras()
+esc_ok = esc[esc["Preservada"]]
+esc_d = int((esc_ok["Lado"] == "D").sum())
+esc_e = int((esc_ok["Lado"] == "E").sum())
 total_escleras = esc_d + esc_e
 
 with st.sidebar:
@@ -335,16 +358,15 @@ with st.sidebar:
     slot_verificacao = st.empty()
     st.caption("O painel verifica o REDCap a cada 60 segundos.")
     with st.expander("Diagnóstico da esclera"):
-        cols_ie = [c for c in df.columns if c.lower().startswith("ie_")]
-        if cols_ie:
-            st.write("Colunas encontradas (ie_*) e nº de preenchidos:")
-            st.write(df[cols_ie].notna().sum().rename("preenchidos"))
-        else:
-            st.warning("Nenhuma coluna começando com 'ie_' veio da API (verifique o token/permissões).")
-        st.write(f"Direita: {esc_d} · Esquerda: {esc_e} · Inteira: {esc_inteira}")
+        st.write("Por slot: preservadas / não preservadas / finalizadas")
+        resumo = esc.groupby("Slot")[["Preservada", "Não preservada", "Finalizada"]].sum().astype(int)
+        st.dataframe(resumo)
+        faltando = [c for _, _, c in ESCLERA_SLOTS if c not in df.columns]
+        if faltando or DATA_ZERO_ESCLERA not in df:
+            st.warning(f"Campos ausentes na API: {faltando + ([DATA_ZERO_ESCLERA] if DATA_ZERO_ESCLERA not in df else [])}")
 monitorar_redcap(slot_verificacao)
 
-val = tabela_validade()
+val = tabela_validade(esc)
 vencidos = int((val["Dias"] > DIAS_AMARELO).sum()) if not val.empty else 0
 em_atencao = int(val["Dias"].between(DIAS_VERDE + 1, DIAS_AMARELO).sum()) if not val.empty else 0
 
@@ -432,12 +454,12 @@ with g3:
         estilo(fig, "Botão corneano")
 with g4:
     with st.container(border=True):
-        fig = px.bar(pd.DataFrame({"Tipo": ["Inteira", "Direita", "Esquerda"],
-                                   "Qtd": [esc_inteira, esc_d, esc_e]}), x="Tipo", y="Qtd", text="Qtd")
-        fig.update_traces(marker_color=[TEAL, AZUL, "#5FA8D3"], textposition="outside")
+        fig = px.bar(pd.DataFrame({"Tipo": ["Direita", "Esquerda"], "Qtd": [esc_d, esc_e]}),
+                     x="Tipo", y="Qtd", text="Qtd")
+        fig.update_traces(marker_color=[AZUL, "#5FA8D3"], textposition="outside")
         estilo(fig, "Escleras")
 
 st.markdown(
-    '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.01</p></div>',
+    '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.02</p></div>',
     unsafe_allow_html=True,
 )
