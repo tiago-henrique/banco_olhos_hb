@@ -18,6 +18,7 @@ CAMPOS_BOTAO = ["pc_preservado", "pc_priorizado", "pc_retorno_botao"]
 ESCLERA_DIREITA = "ie_preservacao_d"
 ESCLERA_ESQUERDA = "ie_preservacao_e"
 DATA_ZERO_CORNEA = "pc_data_preservacao"
+# Prefixo: pega ie_data_preservacao, ie_data_preservacao_d, ie_data_preservacao_e etc.
 DATA_ZERO_ESCLERA = "ie_data_preservacao"
 # Retirada / equipe de transplante por lado da córnea (D = direita, E = esquerda).
 # A ordem importa: se houve regresso e nova retirada (receptor 2), vale o mais recente.
@@ -100,7 +101,7 @@ def carregar():
         labels[f] = m["field_label"]
         if m["field_type"] == "yesno":
             escolhas[f] = {"1": "Sim", "0": "Não"}
-        elif m["field_type"] in ("radio", "dropdown"):
+        elif m["field_type"] in ("radio", "dropdown", "checkbox"):
             escolhas[f] = parse_choices(m["select_choices_or_calculations"])
     df = pd.DataFrame(registros).replace("", pd.NA)
     df = df.groupby("record_id", sort=False).first().reset_index()
@@ -133,10 +134,15 @@ def monitorar_redcap(slot):
 df, labels, escolhas, atualizado = carregar()
 
 
+def campos_data_esclera(base):
+    """Todas as colunas de data de preservação da esclera (única ou por lado)."""
+    return [c for c in base.columns if c.startswith(DATA_ZERO_ESCLERA)]
+
+
 def data_referencia(base):
     """Data que define o mês do registro: preservação da córnea; se vazia, a da esclera."""
-    datas = [pd.to_datetime(base[c], errors="coerce")
-             for c in (DATA_ZERO_CORNEA, DATA_ZERO_ESCLERA) if c in base]
+    cols = [c for c in [DATA_ZERO_CORNEA] + campos_data_esclera(base) if c in base]
+    datas = [pd.to_datetime(base[c], errors="coerce") for c in cols]
     if not datas:
         return pd.Series(pd.NaT, index=base.index)
     ref = datas[0]
@@ -172,6 +178,30 @@ def contagem(campo):
 
 def n_resp(campo, valor):
     return int((df[campo] == valor).sum()) if campo in df else 0
+
+
+def rotulo_campo(campo):
+    """Rótulo por linha de um campo: simples (radio/dropdown/texto) ou checkbox (campo___N).
+    Em checkbox, junta os rótulos marcados com ' + '. Linha sem resposta = NA."""
+    vazio = pd.Series(pd.NA, index=df.index, dtype=object)
+    if df.empty:
+        return vazio
+    if campo in df:
+        return df[campo].map(escolhas.get(campo, {})).fillna(df[campo])
+    cols = [c for c in df.columns if c.startswith(campo + "___")]
+    if not cols:
+        return vazio
+    mapa = {k.lower(): v for k, v in escolhas.get(campo, {}).items()}
+
+    def juntar(row):
+        nomes = []
+        for c in cols:
+            cod = c.split("___", 1)[1]
+            if str(row[c]) == "1":
+                nomes.append(mapa.get(cod.lower(), cod))
+        return " + ".join(nomes) if nomes else pd.NA
+
+    return df[cols].apply(juntar, axis=1).astype(object)
 
 
 def estilo(fig, titulo, altura=290):
@@ -245,8 +275,19 @@ def retirada_e_equipe_cornea():
 
 def tabela_validade():
     hoje = pd.Timestamp(datetime.now(TZ).date())
+    # Córnea: uma data. Esclera: uma coluna de data (única ou por lado D/E).
+    fontes = [("Córnea", DATA_ZERO_CORNEA)]
+    for c in campos_data_esclera(df):
+        if c.endswith("_d"):
+            nome = "Esclera (D)"
+        elif c.endswith("_e"):
+            nome = "Esclera (E)"
+        else:
+            nome = "Esclera"
+        fontes.append((nome, c))
+
     partes = []
-    for tecido, campo in [("Córnea", DATA_ZERO_CORNEA), ("Esclera", DATA_ZERO_ESCLERA)]:
+    for tecido, campo in fontes:
         if campo not in df:
             continue
         status, classif = "—", "—"
@@ -254,9 +295,10 @@ def tabela_validade():
             status = df[CAMPO_STATUS].map(escolhas.get(CAMPO_STATUS, {})).fillna(df[CAMPO_STATUS]).fillna("—")
         if tecido == "Córnea" and CAMPO_CLASSIF in df:
             classif = df[CAMPO_CLASSIF].map(escolhas.get(CAMPO_CLASSIF, {})).fillna(df[CAMPO_CLASSIF]).fillna("—")
+        codigo = df[CAMPO_CORNEA].fillna("—") if CAMPO_CORNEA in df else "—"
         partes.append(pd.DataFrame({
             "Registro": df["record_id"],
-            "Código": df[CAMPO_CORNEA] if CAMPO_CORNEA in df else "—",
+            "Código": codigo,
             "Tecido": tecido,
             "Status": status,
             "Classificação": classif,
@@ -276,9 +318,11 @@ def tabela_validade():
 
 
 total_corneas = int(df[CAMPO_CORNEA].notna().sum()) if CAMPO_CORNEA in df else 0
-esc_d = int(df[ESCLERA_DIREITA].notna().sum()) if ESCLERA_DIREITA in df else 0
-esc_e = int(df[ESCLERA_ESQUERDA].notna().sum()) if ESCLERA_ESQUERDA in df else 0
-rotulos_esc = pd.concat([decodificar(ESCLERA_DIREITA), decodificar(ESCLERA_ESQUERDA)])
+rot_esc_d = rotulo_campo(ESCLERA_DIREITA)
+rot_esc_e = rotulo_campo(ESCLERA_ESQUERDA)
+esc_d = int(rot_esc_d.notna().sum())
+esc_e = int(rot_esc_e.notna().sum())
+rotulos_esc = pd.concat([rot_esc_d, rot_esc_e]).dropna()
 esc_inteira = int(rotulos_esc.astype(str).str.contains("inteira", case=False).sum())
 total_escleras = esc_d + esc_e
 
@@ -290,6 +334,14 @@ with st.sidebar:
     st.caption(f"Última atualização dos dados: {atualizado:%d/%m/%Y %H:%M:%S}")
     slot_verificacao = st.empty()
     st.caption("O painel verifica o REDCap a cada 60 segundos.")
+    with st.expander("Diagnóstico da esclera"):
+        cols_ie = [c for c in df.columns if c.lower().startswith("ie_")]
+        if cols_ie:
+            st.write("Colunas encontradas (ie_*) e nº de preenchidos:")
+            st.write(df[cols_ie].notna().sum().rename("preenchidos"))
+        else:
+            st.warning("Nenhuma coluna começando com 'ie_' veio da API (verifique o token/permissões).")
+        st.write(f"Direita: {esc_d} · Esquerda: {esc_e} · Inteira: {esc_inteira}")
 monitorar_redcap(slot_verificacao)
 
 val = tabela_validade()
@@ -312,7 +364,6 @@ k[4].metric(f"Em atenção (dia {DIAS_VERDE + 1} a {DIAS_AMARELO})", em_atencao)
 k[5].metric(f"Vencidos (acima de {DIAS_AMARELO} dias)", vencidos)
 
 
-
 def situacao(d):
     if d > DIAS_AMARELO:
         return "🔴 Vencido"
@@ -323,13 +374,10 @@ def cor_linha(row):
     d = row["Dias"]
     if d > DIAS_AMARELO:
         c = "background-color:#FFF;color:#842029"
-        # c = "background-color:#F8D7DA;color:#842029"
     elif d > DIAS_VERDE:
         c = "background-color:#FFF;color:#664D03"
-        # c = "background-color:#FFF3CD;color:#664D03"
     else:
         c = "background-color: #FFF; color: #0F5132"
-        # c = "background-color:#D1E7DD;color:#0F5132"
     return [c] * len(row)
 
 
@@ -390,6 +438,6 @@ with g4:
         estilo(fig, "Escleras")
 
 st.markdown(
-    '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.00</p></div>',
+    '<div class="footer"><p class="author">Desenvolvido por: Tiago Henrique - versão: 1.01</p></div>',
     unsafe_allow_html=True,
 )
