@@ -31,6 +31,8 @@ CAMPOS_EQUIPE_TX = {
 }
 DIAS_VERDE = 10
 DIAS_AMARELO = 14
+# Tecidos com este status (texto parcial, sem diferenciar maiúsculas) saem da lista de validade.
+STATUS_OCULTAR = "aguardando prescri"
 
 AZUL_ESCURO, AZUL, TEAL, CINZA = "#0B3C5D", "#0B6E99", "#1FA39A", "#C9D6E2"
 PALETA = [AZUL, TEAL, "#5FA8D3", "#1B4965", "#62B6CB", "#9AD1D4"]
@@ -263,6 +265,11 @@ def tabela_validade():
     if not partes:
         return pd.DataFrame()
     t = pd.concat(partes, ignore_index=True)
+    # Tecidos aguardando prescrição saem da lista (e dos contadores de atenção/vencidos)
+    aguardando = t["Status"].astype(str).str.contains(STATUS_OCULTAR, case=False, na=False)
+    t = t[~aguardando]
+    if t.empty:
+        return pd.DataFrame()
     t["Dias"] = (hoje - t["Data da preservação"]).dt.days.clip(lower=0)
     t["Data de vencimento"] = t["Data da preservação"] + pd.Timedelta(days=DIAS_AMARELO)
     return t.sort_values("Dias", ascending=False)
